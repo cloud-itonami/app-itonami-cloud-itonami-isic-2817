@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-2817
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.officemachineryplantoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-2817")
+  (:iri-base "https://itonami.cloud/ns/office-machinery-plant-operations#")
+
+  (class :office-machinery-plant-operations/ProductionBatch
+    (:extends [:kotoba/Resource])
+    (:implements [:office-machinery-plant-operations/DomainGovernedArtifact])
+    (:primary-key :office-machinery-plant-operations/entityId)
+    (:required [:office-machinery-plant-operations/entityId :office-machinery-plant-operations/productType :office-machinery-plant-operations/dielectricWithstandTestResult :office-machinery-plant-operations/quantity :office-machinery-plant-operations/defectRate :office-machinery-plant-operations/batchOpenedAt])
+    (:invariant "A ProductionBatch must have a non-empty productType and a dielectricWithstandTestResult of 'pass' or 'fail' before it can be linked to an Ou")
+    (:meaning "governed-artifact"))
+
+  (class :office-machinery-plant-operations/AssemblyTestBenchEquipment
+    (:extends [:kotoba/Resource])
+    (:implements [:office-machinery-plant-operations/DomainGovernedArtifact])
+    (:primary-key :office-machinery-plant-operations/entityId)
+    (:required [:office-machinery-plant-operations/entityId :office-machinery-plant-operations/equipmentName :office-machinery-plant-operations/lastMaintenanceDate :office-machinery-plant-operations/operationalStatus :office-machinery-plant-operations/calibrationDue])
+    (:invariant "A MaintenanceSchedule cannot be created for equipment whose operationalStatus is 'offline'; the equipment must be returned to 'operational'")
+    (:meaning "governed-artifact"))
+
+  (class :office-machinery-plant-operations/MaintenanceSchedule
+    (:extends [:kotoba/Resource])
+    (:implements [:office-machinery-plant-operations/DomainGovernedArtifact])
+    (:primary-key :office-machinery-plant-operations/entityId)
+    (:required [:office-machinery-plant-operations/entityId :office-machinery-plant-operations/scheduledDate :office-machinery-plant-operations/maintenanceType :office-machinery-plant-operations/completed :office-machinery-plant-operations/assignedOperatorId])
+    (:invariant "A SafetyConcern with severity 'critical' must be resolved within 24 hours or an AuditLedgerEntry of type 'governor-escalation' must be appen")
+    (:meaning "governed-artifact"))
+
+  (class :office-machinery-plant-operations/SafetyConcern
+    (:extends [:kotoba/Resource])
+    (:implements [:office-machinery-plant-operations/DomainGovernedArtifact])
+    (:primary-key :office-machinery-plant-operations/entityId)
+    (:required [:office-machinery-plant-operations/entityId :office-machinery-plant-operations/concernCategory :office-machinery-plant-operations/severity :office-machinery-plant-operations/reportedAt :office-machinery-plant-operations/resolved])
+    (:invariant "An OutboundShipment with qualityHold=true must not have shippedAt set; the hold must be cleared by a governor decision before dispatch.")
+    (:meaning "governed-artifact"))
+
+  (class :office-machinery-plant-operations/OutboundShipment
+    (:extends [:kotoba/Resource])
+    (:implements [:office-machinery-plant-operations/DomainGovernedArtifact])
+    (:primary-key :office-machinery-plant-operations/entityId)
+    (:required [:office-machinery-plant-operations/entityId :office-machinery-plant-operations/destinationRegion :office-machinery-plant-operations/totalUnits :office-machinery-plant-operations/shippedAt :office-machinery-plant-operations/qualityHold])
+    (:invariant "An AuditLedgerEntry with immutable=true must never be modified or deleted; corrections require a new compensating entry.")
+    (:meaning "governed-artifact"))
+
+  (class :office-machinery-plant-operations/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:office-machinery-plant-operations/DomainGovernedArtifact])
+    (:primary-key :office-machinery-plant-operations/entityId)
+    (:required [:office-machinery-plant-operations/entityId :office-machinery-plant-operations/eventType :office-machinery-plant-operations/recordedAt :office-machinery-plant-operations/immutable :office-machinery-plant-operations/actorId])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An append-only audit record capturing a governance or operational event in the plant."))
+
+  (relation :office-machinery-plant-operations/batchContainsEquipment
+    (:from :office-machinery-plant-operations/ProductionBatch)
+    (:to :office-machinery-plant-operations/AssemblyTestBenchEquipment)
+    (:foreign-key :office-machinery-plant-operations/entityId))
+
+  (relation :office-machinery-plant-operations/equipmentHasMaintenance
+    (:from :office-machinery-plant-operations/AssemblyTestBenchEquipment)
+    (:to :office-machinery-plant-operations/MaintenanceSchedule)
+    (:foreign-key :office-machinery-plant-operations/entityId))
+
+  (relation :office-machinery-plant-operations/batchTriggersSafetyConcern
+    (:from :office-machinery-plant-operations/ProductionBatch)
+    (:to :office-machinery-plant-operations/SafetyConcern)
+    (:foreign-key :office-machinery-plant-operations/entityId))
+
+  (relation :office-machinery-plant-operations/batchFulfillsShipment
+    (:from :office-machinery-plant-operations/ProductionBatch)
+    (:to :office-machinery-plant-operations/OutboundShipment)
+    (:foreign-key :office-machinery-plant-operations/entityId))
+
+  (relation :office-machinery-plant-operations/eventRecordedInLedger
+    (:from :office-machinery-plant-operations/SafetyConcern)
+    (:to :office-machinery-plant-operations/AuditLedgerEntry)
+    (:foreign-key :office-machinery-plant-operations/entityId))
+
+  (action :office-machinery-plant-operations/log-production-batch
+    (:target :office-machinery-plant-operations/ProductionBatch)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record a new production batch with product type, test results, quantity, and defect rate."))
+
+  (action :office-machinery-plant-operations/schedule-equipment-maintenance
+    (:target :office-machinery-plant-operations/MaintenanceSchedule)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a maintenance schedule entry for assembly or test-bench equipment."))
+
+  (action :office-machinery-plant-operations/flag-safety-concern
+    (:target :office-machinery-plant-operations/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Raise a new safety concern with category, severity, and timestamp."))
+
+  (action :office-machinery-plant-operations/dispatch-outbound-shipment
+    (:target :office-machinery-plant-operations/OutboundShipment)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create and dispatch a shipment record for finished office-machinery products."))
+
+  (action :office-machinery-plant-operations/append-audit-ledger-entry
+    (:target :office-machinery-plant-operations/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable audit record to the governance ledger."))
+
+)
